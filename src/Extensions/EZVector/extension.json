@@ -1,0 +1,14 @@
+{
+  "name": "EZVector",
+  "display_name": "EZVector",
+  "description": "Starter for the planned EZVector plugin.",
+  "author": "AllHailSeizure",
+  "version": "0.1",
+  "supported_api_versions": [
+    10
+  ],
+  "license": "MIT",
+  "nodes": [
+    "Main.tscn"
+  ]
+}
