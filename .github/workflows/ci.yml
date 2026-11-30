@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Godot 4.7.1
+        shell: bash
+        run: |
+          curl --fail --location --retry 3 --output godot.zip https://github.com/godotengine/godot-builds/releases/download/4.7.1-stable/Godot_v4.7.1-stable_linux.x86_64.zip
+          echo 'c7ff14fd28472c8d4f193043de30278dcf7e5241a1dcf7566b02e27addaa33ba  godot.zip' | sha256sum --check
+          unzip -q godot.zip -d "$RUNNER_TEMP/godot"
+          echo "GODOT=$RUNNER_TEMP/godot/Godot_v4.7.1-stable_linux.x86_64" >> "$GITHUB_ENV"
+          rm godot.zip
+      - name: Build extension ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 build.py 2>&1 | tee "$RUNNER_TEMP/godot-build.log"
+          if grep -Eq 'SCRIPT ERROR:|ERROR:' "$RUNNER_TEMP/godot-build.log"; then
+            exit 1
+          fi
+      - name: Smoke test in Pixelorama 1.2.4
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/pixelorama.tar.gz" https://github.com/Orama-Interactive/Pixelorama/releases/download/v1.2.4/Pixelorama-Linux-64bit.tar.gz
+          echo '692473e44fe90ea02de49048343d6b3cb86749b7beb166286dbc3a308c568e0b  '"$RUNNER_TEMP/pixelorama.tar.gz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/pixelorama"
+          tar -xzf "$RUNNER_TEMP/pixelorama.tar.gz" -C "$RUNNER_TEMP/pixelorama"
+          executable="$(find "$RUNNER_TEMP/pixelorama" -type f -name 'Pixelorama*.x86_64' -print -quit)"
+          test -n "$executable"
+          python3 tests/smoke_test.py "$executable" --load-only
