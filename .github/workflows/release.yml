@@ -92,3 +92,7 @@ jobs:
           fi
           gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --generate-notes dist/*.pck dist/*.zip dist/SHA256SUMS.txt
+
+  refresh-catalog:
+    needs: release
+    uses: ./.github/workflows/refresh-catalog.yml
