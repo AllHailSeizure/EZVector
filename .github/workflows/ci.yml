@@ -45,4 +45,4 @@ jobs:
           tar -xzf "$RUNNER_TEMP/pixelorama.tar.gz" -C "$RUNNER_TEMP/pixelorama"
           executable="$(find "$RUNNER_TEMP/pixelorama" -type f -name 'Pixelorama*.x86_64' -print -quit)"
           test -n "$executable"
-          python3 tests/smoke_test.py "$executable" --load-only
+          python3 tests/smoke_test.py "$executable" --require-export
