@@ -24,14 +24,17 @@ jobs:
           unzip -q godot.zip -d "$RUNNER_TEMP/godot"
           echo "GODOT=$RUNNER_TEMP/godot/Godot_v4.7.1-stable_linux.x86_64" >> "$GITHUB_ENV"
           rm godot.zip
-      - name: Build extension ZIP
+      - name: Build extension ZIP and PCK
         shell: bash
         run: |
           set -euo pipefail
-          python3 build.py 2>&1 | tee "$RUNNER_TEMP/godot-build.log"
-          if grep -Eq 'SCRIPT ERROR:|ERROR:' "$RUNNER_TEMP/godot-build.log"; then
-            exit 1
-          fi
+          for format in zip pck; do
+            log="$RUNNER_TEMP/godot-build-$format.log"
+            python3 build.py --format "$format" 2>&1 | tee "$log"
+            if grep -Eq 'SCRIPT ERROR:|ERROR:' "$log"; then
+              exit 1
+            fi
+          done
       - name: Smoke test in Pixelorama 1.2.4
         shell: bash
         run: |
