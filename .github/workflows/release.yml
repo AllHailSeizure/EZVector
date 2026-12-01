@@ -1,0 +1,94 @@
+name: Release
+run-name: Release ${{ inputs.tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag (for example v0.1)
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Validate tag and require green CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
+            echo "::error::Select $DEFAULT_BRANCH when running the release workflow."
+            exit 1
+          fi
+          if [[ "$RELEASE_TAG" != v* ]] || ! git check-ref-format "refs/tags/$RELEASE_TAG"; then
+            echo '::error::Enter a valid version tag starting with v, for example v0.1.'
+            exit 1
+          fi
+          conclusion="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml \
+            --branch "$DEFAULT_BRANCH" --event push --commit "$GITHUB_SHA" --limit 1 \
+            --json conclusion --jq '.[0].conclusion // empty')"
+          if [[ "$conclusion" != success ]]; then
+            echo "::error::This commit needs a successful CI run from a push to $DEFAULT_BRANCH. Rerun after CI passes."
+            exit 1
+          fi
+
+      - name: Install Godot 4.7.1
+        shell: bash
+        run: |
+          curl --fail --location --retry 3 --output godot.zip https://github.com/godotengine/godot-builds/releases/download/4.7.1-stable/Godot_v4.7.1-stable_linux.x86_64.zip
+          echo 'c7ff14fd28472c8d4f193043de30278dcf7e5241a1dcf7566b02e27addaa33ba  godot.zip' | sha256sum --check
+          unzip -q godot.zip -d "$RUNNER_TEMP/godot"
+          echo "GODOT=$RUNNER_TEMP/godot/Godot_v4.7.1-stable_linux.x86_64" >> "$GITHUB_ENV"
+          rm godot.zip
+
+      - name: Build extension ZIP and PCK
+        shell: bash
+        run: |
+          set -euo pipefail
+          for format in zip pck; do
+            log="$RUNNER_TEMP/godot-build-$format.log"
+            python3 build.py --format "$format" 2>&1 | tee "$log"
+            if grep -Eq 'SCRIPT ERROR:|ERROR:' "$log"; then
+              exit 1
+            fi
+          done
+          cd dist
+          sha256sum -- *.pck *.zip > SHA256SUMS.txt
+
+      - name: Create tag and publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag_ref="refs/tags/$RELEASE_TAG"
+          tag_commit="$(git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            ls-remote --refs origin "$tag_ref" | cut -f1)"
+          if [[ -z "$tag_commit" ]]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f "ref=$tag_ref" -f "sha=$GITHUB_SHA" --silent
+          elif [[ "$tag_commit" != "$GITHUB_SHA" ]]; then
+            echo '::error::This tag is already in use. Enter an unused tag.'
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --generate-notes dist/*.pck dist/*.zip dist/SHA256SUMS.txt

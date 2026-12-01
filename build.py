@@ -1,5 +1,6 @@
 """Build an installable Pixelorama extension using Godot's resource exporter."""
 
+import argparse
 import json
 import os
 import shutil
@@ -13,6 +14,10 @@ ROOT = Path(__file__).resolve().parent
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--format", choices=("zip", "pck"), default="zip")
+    args = parser.parse_args()
+
     manifests = list((ROOT / "src" / "Extensions").glob("*/extension.json"))
     if len(manifests) != 1:
         raise SystemExit("Expected one src/Extensions/<plugin ID>/extension.json.")
@@ -28,20 +33,21 @@ def main():
     command = [godot, "--headless", "--path", str(ROOT)]
     subprocess.run([*command, "--import"], check=True)
 
-    destination = ROOT / "dist" / f"{plugin_id}.zip"
+    destination = ROOT / "dist" / f"{plugin_id}.{args.format}"
     destination.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=destination.parent) as temporary:
         archive = Path(temporary) / destination.name
         subprocess.run([*command, "--export-pack", "Pixelorama", str(archive)], check=True)
-        with ZipFile(archive) as package:
-            manifest_path = manifest.relative_to(ROOT)
-            files = set(package.namelist())
-            if manifest_path.as_posix() not in files:
-                raise SystemExit(f"Godot export is missing {manifest_path}.")
-            for node in config.get("nodes", []):
-                scene = (manifest_path.parent / node).as_posix()
-                if scene not in files and f"{scene}.remap" not in files:
-                    raise SystemExit(f"Godot export is missing the startup scene {scene}.")
+        if args.format == "zip":
+            with ZipFile(archive) as package:
+                manifest_path = manifest.relative_to(ROOT)
+                files = set(package.namelist())
+                if manifest_path.as_posix() not in files:
+                    raise SystemExit(f"Godot export is missing {manifest_path}.")
+                for node in config.get("nodes", []):
+                    scene = (manifest_path.parent / node).as_posix()
+                    if scene not in files and f"{scene}.remap" not in files:
+                        raise SystemExit(f"Godot export is missing the startup scene {scene}.")
         archive.replace(destination)
     print(f"Built {destination}")
 

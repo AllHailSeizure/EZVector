@@ -18,3 +18,7 @@ This version exports layer and pixel opacity with normal SVG compositing. Each v
 Run `python build.py` with Godot on your path or set `GODOT` to its executable. This generates `dist/EZVector.zip`.
 
 Run `python tests/smoke_test.py /path/to/Pixelorama --require-export` to check the packaged exporter in Pixelorama.
+
+## Releasing
+
+In GitHub, open **Actions → Release → Run workflow**, choose the repository's default branch, and enter a version tag such as `v0.1`. The workflow requires passing CI for that commit, builds the ZIP and PCK, creates the tag, and publishes both packages with their SHA-256 checksums. Use the PCK and its checksum for the Pixelorama Extension Explorer catalog.
