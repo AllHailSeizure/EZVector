@@ -1,7 +1,7 @@
 {
   "name": "EZVector",
   "display_name": "EZVector",
-  "description": "Starter for the planned EZVector plugin.",
+  "description": "Export pixel art as editable SVG shapes grouped by layer.",
   "author": "AllHailSeizure",
   "version": "0.1",
   "supported_api_versions": [
